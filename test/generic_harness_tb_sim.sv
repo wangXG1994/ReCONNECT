@@ -12,6 +12,8 @@ module generic_harness_tb_sim();
     parameter NUM_COLS    = 2;
     parameter K           = 2;
     parameter N           = 2;
+    parameter NUM_ROUTERS = 4;
+    parameter CONCENTRATION_FACTOR = 1;
     parameter string OPTIMIZE_FOR_ROUTING = "XY";
     parameter bit DISABLE_SELFLOOP = 0;
 
@@ -176,7 +178,14 @@ module generic_harness_tb_sim();
             start[i] = 1'b0;
         end
 
-        load = int'(((1 << 16) - 1) * LOAD);
+        begin
+            int load_val_int;
+            if ($value$plusargs("LOAD_INT=%d", load_val_int)) begin
+                load = load_val_int[15:0];
+            end else begin
+                load = int'(((1 << 16) - 1) * LOAD);
+            end
+        end
         @(negedge clk);
         $display("-------------------------------------------------------------");
         $display("Testing Load = %f", $itor(load) / $itor((1 << 16) - 1));
@@ -333,6 +342,8 @@ module generic_harness_tb_sim();
         .NUM_COLS                       (NUM_COLS),
         .K                              (K),
         .N                              (N),
+        .NUM_ROUTERS                    (NUM_ROUTERS),
+        .CONCENTRATION_FACTOR           (CONCENTRATION_FACTOR),
 
         .TID_WIDTH                      (TID_WIDTH),
         .TDEST_WIDTH                    (TDEST_WIDTH),

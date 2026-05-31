@@ -114,6 +114,7 @@ Usage:
 - Ring: `./gen_ring_table.py <num_routers> <file_prefix>`
 - Directional Torus: `./gen_dtorus_table.py <num_rows> <num_cols> <file_prefix>`
 - Torus: `./gen_torus_table.py <num_rows> <num_cols> <file_prefix>`
+- Fully Connected: `./gen_fully_connected_table.py <num_routers> <concentration_factor> <file_prefix>`
 
 ### NoC Topologies
 
@@ -171,6 +172,20 @@ Describes a (double-)ring NoC using the [router interface](#router-interface) fo
 | --------: | :---------- |
 | NUM_ROUTERS | Number of routers in the ring |
 | ROUTING_TABLE_PREFIX | Prefix of the location of hex files containing the routing tables. Tables follow the format `prefix/i.hex` for router i |
+
+#### Fully Connected NoC (fully_connected.sv)
+
+Describes a fully connected NoC where every router has a direct point-to-point link to every other router. Each router supports a configurable number of local endpoints (concentration factor). Uses the [router interface](#router-interface) for IO pairs.
+
+##### Fully Connected Specific Parameters
+
+| Parameter | Description |
+| --------: | :---------- |
+| NUM_ROUTERS | Number of routers in the network. Total endpoints = NUM_ROUTERS × CONCENTRATION_FACTOR |
+| CONCENTRATION_FACTOR | Number of local endpoints per router |
+| PIPELINE_LINKS | Number of pipeline registers to add to the inter-router links. Higher number delays credit resolution and a larger flit buffer might be required to prevent dead cycles |
+| ROUTING_TABLE_PREFIX | Prefix of the location of hex files containing the routing tables. Tables follow the format `prefix/i.hex` for router i |
+| OPTIMIZE_FOR_ROUTING | Set to `"MINIMAL"` to disable network-to-network turns in the router crossbars, enforcing minimal (single-hop) routing. In a fully connected topology, packets should never transit through an intermediate router |
 
 ### Router (router.sv)
 

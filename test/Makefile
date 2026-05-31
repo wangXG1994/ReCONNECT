@@ -33,8 +33,17 @@ ifneq ($(filter 1,$(QUARTUS_FIFO) $(VIVADO_FIFO)),)
     $(error Error: Verilator simulation (default target) only supports the behavioral model. Turn off QUARTUS_FIFO and VIVADO_FIFO for Verilator targets.)
   endif
 endif
-NUM_INPUTS ?= 4
-NUM_OUTPUTS ?= 4
+NUM_ROUTERS ?= 4
+CONCENTRATION_FACTOR ?= 1
+
+ifeq ($(TOPOLOGY),fully_connected)
+  NUM_INPUTS = $(shell expr $(NUM_ROUTERS) \* $(CONCENTRATION_FACTOR))
+  NUM_OUTPUTS = $(shell expr $(NUM_ROUTERS) \* $(CONCENTRATION_FACTOR))
+else
+  NUM_INPUTS ?= 4
+  NUM_OUTPUTS ?= 4
+endif
+
 NUM_ROWS ?= 2
 NUM_COLS ?= 2
 K ?= 2
@@ -74,6 +83,10 @@ else ifeq ($(TOPOLOGY),directional_torus)
   ROUTING_TABLE_PREFIX ?= ../routing_tables/dtorus_$(NUM_ROWS)x$(NUM_COLS)/
 else ifeq ($(TOPOLOGY),butterfly)
   ROUTING_TABLE_PREFIX ?= ../routing_tables/butterfly_$(K)_$(N)/
+else ifeq ($(TOPOLOGY),fat_tree)
+  ROUTING_TABLE_PREFIX ?= ../routing_tables/fat_tree_$(K)_$(N)/
+else ifeq ($(TOPOLOGY),fully_connected)
+  ROUTING_TABLE_PREFIX ?= ../routing_tables/fully_connected_$(NUM_ROUTERS)x$(CONCENTRATION_FACTOR)/
 endif
 
 # Verilator parameter override flags
@@ -85,6 +98,8 @@ VERILATOR_GFLAGS = \
   -GNUM_COLS=$(NUM_COLS) \
   -GK=$(K) \
   -GN=$(N) \
+  -GNUM_ROUTERS=$(NUM_ROUTERS) \
+  -GCONCENTRATION_FACTOR=$(CONCENTRATION_FACTOR) \
   -GPACKET_COUNT=$(PACKET_COUNT) \
   -GLOAD=$(LOAD) \
   -GTIMEOUT_CYCLES=$(TIMEOUT_CYCLES) \
@@ -110,6 +125,8 @@ VSIM_GFLAGS = \
   -gNUM_COLS=$(NUM_COLS) \
   -gK=$(K) \
   -gN=$(N) \
+  -gNUM_ROUTERS=$(NUM_ROUTERS) \
+  -gCONCENTRATION_FACTOR=$(CONCENTRATION_FACTOR) \
   -gPACKET_COUNT=$(PACKET_COUNT) \
   -gLOAD=$(LOAD) \
   -gTIMEOUT_CYCLES=$(TIMEOUT_CYCLES) \
@@ -148,6 +165,10 @@ else ifeq ($(TOPOLOGY),directional_torus)
 	$(PYTHON) ../routing_tables/gen_dtorus_table.py $(NUM_ROWS) $(NUM_COLS) $(ROUTING_TABLE_PREFIX)
 else ifeq ($(TOPOLOGY),butterfly)
 	$(PYTHON) ../routing_tables/gen_butterfly_table.py $(K) $(N) $(ROUTING_TABLE_PREFIX)
+else ifeq ($(TOPOLOGY),fat_tree)
+	$(PYTHON) ../routing_tables/gen_fattree_table.py $(K) $(N) $(ROUTING_TABLE_PREFIX)
+else ifeq ($(TOPOLOGY),fully_connected)
+	$(PYTHON) ../routing_tables/gen_fully_connected_table.py $(NUM_ROUTERS) $(CONCENTRATION_FACTOR) $(ROUTING_TABLE_PREFIX)
 endif
 
 verilator: obj_dir/Vgeneric_harness_tb_sim gen_routing_table
@@ -207,8 +228,11 @@ REGRESSION_CONFIGS := \
   dtorus_2x2 \
   butterfly_k2_n2 \
   butterfly_k4_n2 \
+  fat_tree_k2_n2 \
+  fat_tree_k4_n2 \
   router_4x4_ser2 \
-  router_4x4_clkcross2
+  router_4x4_clkcross2 \
+  fully_connected_4x2
 
 # Per-configuration make arguments
 _ARGS_router_4x4           := TOPOLOGY=router NUM_INPUTS=4 NUM_OUTPUTS=4
@@ -223,8 +247,11 @@ _ARGS_torus_4x4            := TOPOLOGY=torus  NUM_ROWS=4 NUM_COLS=4 NUM_INPUTS=1
 _ARGS_dtorus_2x2           := TOPOLOGY=directional_torus NUM_ROWS=2 NUM_COLS=2 NUM_INPUTS=4 NUM_OUTPUTS=4
 _ARGS_butterfly_k2_n2      := TOPOLOGY=butterfly K=2 N=2 NUM_INPUTS=4 NUM_OUTPUTS=4
 _ARGS_butterfly_k4_n2      := TOPOLOGY=butterfly K=4 N=2 NUM_INPUTS=16 NUM_OUTPUTS=16
+_ARGS_fat_tree_k2_n2       := TOPOLOGY=fat_tree K=2 N=2 NUM_INPUTS=4 NUM_OUTPUTS=4
+_ARGS_fat_tree_k4_n2       := TOPOLOGY=fat_tree K=4 N=2 NUM_INPUTS=16 NUM_OUTPUTS=16
 _ARGS_router_4x4_ser2      := TOPOLOGY=router NUM_INPUTS=4 NUM_OUTPUTS=4 SERIALIZATION_FACTOR=2
 _ARGS_router_4x4_clkcross2 := TOPOLOGY=router NUM_INPUTS=4 NUM_OUTPUTS=4 CLKCROSS_FACTOR=2
+_ARGS_fully_connected_4x2  := TOPOLOGY=fully_connected NUM_ROUTERS=4 CONCENTRATION_FACTOR=2
 
 REGRESS_LOG_DIR := regress_logs
 
@@ -351,13 +378,13 @@ help:
 	@echo "  make regress_clean                          - Remove regression log files"
 	@echo ""
 	@echo "Parameters (and default values):"
-	@echo "  TOPOLOGY                    = router   (router|ring|double_ring|mesh|torus|directional_torus|butterfly)"
+	@echo "  TOPOLOGY                    = router   (router|ring|double_ring|mesh|torus|directional_torus|butterfly|fat_tree)"
 	@echo "  NUM_INPUTS                  = 4"
 	@echo "  NUM_OUTPUTS                 = 4"
 	@echo "  NUM_ROWS                    = 2        (for mesh/torus/dtorus)"
 	@echo "  NUM_COLS                    = 2        (for mesh/torus/dtorus)"
-	@echo "  K                           = 2        (for butterfly)"
-	@echo "  N                           = 2        (for butterfly)"
+	@echo "  K                           = 2        (for butterfly/fat_tree)"
+	@echo "  N                           = 2        (for butterfly/fat_tree)"
 	@echo "  PACKET_COUNT                = 1024"
 	@echo "  LOAD                        = 0.5"
 	@echo "  TIMEOUT_CYCLES              = <auto-calculated: PACKET_COUNT * 200 + 100000>"

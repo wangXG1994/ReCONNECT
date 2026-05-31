@@ -10,6 +10,8 @@ module axis_topology_wrapper #(
     parameter NUM_COLS = 2,
     parameter K = 2,
     parameter N = 2,
+    parameter NUM_ROUTERS = 4,
+    parameter CONCENTRATION_FACTOR = 1,
     
     parameter RESET_SYNC_EXTEND_CYCLES = 2,
     parameter RESET_NUM_OUTPUT_REGISTERS = 1,
@@ -77,6 +79,13 @@ module axis_topology_wrapper #(
             if (NUM_OUTPUTS != NUM_ROWS * NUM_COLS) begin
                 $fatal(1, "Error: %s topology requires NUM_OUTPUTS (%0d) == NUM_ROWS * NUM_COLS (%0d)", TOPOLOGY, NUM_OUTPUTS, NUM_ROWS * NUM_COLS);
             end
+        end else if (TOPOLOGY == "fully_connected") begin
+            if (NUM_INPUTS != NUM_ROUTERS * CONCENTRATION_FACTOR) begin
+                $fatal(1, "Error: fully_connected topology requires NUM_INPUTS (%0d) == NUM_ROUTERS * CONCENTRATION_FACTOR (%0d)", NUM_INPUTS, NUM_ROUTERS * CONCENTRATION_FACTOR);
+            end
+            if (NUM_OUTPUTS != NUM_ROUTERS * CONCENTRATION_FACTOR) begin
+                $fatal(1, "Error: fully_connected topology requires NUM_OUTPUTS (%0d) == NUM_ROUTERS * CONCENTRATION_FACTOR (%0d)", NUM_OUTPUTS, NUM_ROUTERS * CONCENTRATION_FACTOR);
+            end
         end
 
         $display("=============================================================");
@@ -117,6 +126,11 @@ module axis_topology_wrapper #(
             $display("  PIPELINE_LINKS       = %0d", PIPELINE_LINKS);
             $display("  EXTRA_PIPELINE_LONG  = %0d", EXTRA_PIPELINE_LONG_LINKS);
             $display("  OPTIMIZE_FOR_ROUTING = %s", OPTIMIZE_FOR_ROUTING);
+            $display("  ROUTING_TABLE_PREFIX = %s", ROUTING_TABLE_PREFIX);
+        end else if (TOPOLOGY == "fully_connected") begin
+            $display("  NUM_ROUTERS          = %0d", NUM_ROUTERS);
+            $display("  CONCENTRATION_FACTOR = %0d", CONCENTRATION_FACTOR);
+            $display("  PIPELINE_LINKS       = %0d", PIPELINE_LINKS);
             $display("  ROUTING_TABLE_PREFIX = %s", ROUTING_TABLE_PREFIX);
         end
         $display("  FLIT_BUFFER_DEPTH    = %0d", FLIT_BUFFER_DEPTH);
@@ -607,6 +621,79 @@ module axis_topology_wrapper #(
                     .axis_out_tdest(mesh_out_tdest)
                 );
             end
+        end
+        else if (TOPOLOGY == "fully_connected") begin: g_fully_connected
+            logic                            fc_in_tvalid   [NUM_INPUTS];
+            logic                            fc_in_tready   [NUM_INPUTS];
+            logic [TDATA_WIDTH - 1 : 0]      fc_in_tdata    [NUM_INPUTS];
+            logic                            fc_in_tlast    [NUM_INPUTS];
+            logic [TID_WIDTH - 1 : 0]        fc_in_tid      [NUM_INPUTS];
+            logic [TDEST_WIDTH - 1 : 0]      fc_in_tdest    [NUM_INPUTS];
+
+            logic                            fc_out_tvalid  [NUM_OUTPUTS];
+            logic                            fc_out_tready  [NUM_OUTPUTS];
+            logic [TDATA_WIDTH - 1 : 0]      fc_out_tdata   [NUM_OUTPUTS];
+            logic                            fc_out_tlast   [NUM_OUTPUTS];
+            logic [TID_WIDTH - 1 : 0]        fc_out_tid     [NUM_OUTPUTS];
+            logic [TDEST_WIDTH - 1 : 0]      fc_out_tdest   [NUM_OUTPUTS];
+
+            genvar i;
+            for (i = 0; i < NUM_INPUTS; i = i + 1) begin: map_fc
+                assign fc_in_tvalid[i] = axis_in_tvalid[i];
+                assign axis_in_tready[i] = fc_in_tready[i];
+                assign fc_in_tdata[i]  = axis_in_tdata[i];
+                assign fc_in_tlast[i]  = axis_in_tlast[i];
+                assign fc_in_tid[i]    = axis_in_tid[i];
+                assign fc_in_tdest[i]  = axis_in_tdest[i];
+
+                assign axis_out_tvalid[i] = fc_out_tvalid[i];
+                assign fc_out_tready[i] = axis_out_tready[i];
+                assign axis_out_tdata[i]  = fc_out_tdata[i];
+                assign axis_out_tlast[i]  = fc_out_tlast[i];
+                assign axis_out_tid[i]    = fc_out_tid[i];
+                assign axis_out_tdest[i]  = fc_out_tdest[i];
+            end
+
+            axis_fully_connected #(
+                .RESET_SYNC_EXTEND_CYCLES(RESET_SYNC_EXTEND_CYCLES),
+                .RESET_NUM_OUTPUT_REGISTERS(RESET_NUM_OUTPUT_REGISTERS),
+                .NUM_ROUTERS(NUM_ROUTERS),
+                .CONCENTRATION_FACTOR(CONCENTRATION_FACTOR),
+                .PIPELINE_LINKS(PIPELINE_LINKS),
+                .TID_WIDTH(TID_WIDTH),
+                .TDEST_WIDTH(TDEST_WIDTH),
+                .TDATA_WIDTH(TDATA_WIDTH),
+                .SERIALIZATION_FACTOR(SERIALIZATION_FACTOR),
+                .CLKCROSS_FACTOR(CLKCROSS_FACTOR),
+                .SINGLE_CLOCK(SINGLE_CLOCK),
+                .SERDES_IN_BUFFER_DEPTH(SERDES_IN_BUFFER_DEPTH),
+                .SERDES_OUT_BUFFER_DEPTH(SERDES_OUT_BUFFER_DEPTH),
+                .SERDES_EXTRA_SYNC_STAGES(SERDES_EXTRA_SYNC_STAGES),
+                .SERDES_FORCE_MLAB(SERDES_FORCE_MLAB),
+                .FLIT_BUFFER_DEPTH(FLIT_BUFFER_DEPTH),
+                .ROUTING_TABLE_PREFIX(ROUTING_TABLE_PREFIX),
+                .DISABLE_SELFLOOP(DISABLE_SELFLOOP),
+                .ROUTER_PIPELINE_ROUTE_COMPUTE(ROUTER_PIPELINE_ROUTE_COMPUTE),
+                .ROUTER_PIPELINE_ARBITER(ROUTER_PIPELINE_ARBITER),
+                .ROUTER_PIPELINE_OUTPUT(ROUTER_PIPELINE_OUTPUT),
+                .ROUTER_FORCE_MLAB(ROUTER_FORCE_MLAB)
+            ) fully_connected_inst (
+                .clk_noc,
+                .clk_usr,
+                .rst_n,
+                .axis_in_tvalid(fc_in_tvalid),
+                .axis_in_tready(fc_in_tready),
+                .axis_in_tdata(fc_in_tdata),
+                .axis_in_tlast(fc_in_tlast),
+                .axis_in_tid(fc_in_tid),
+                .axis_in_tdest(fc_in_tdest),
+                .axis_out_tvalid(fc_out_tvalid),
+                .axis_out_tready(fc_out_tready),
+                .axis_out_tdata(fc_out_tdata),
+                .axis_out_tlast(fc_out_tlast),
+                .axis_out_tid(fc_out_tid),
+                .axis_out_tdest(fc_out_tdest)
+            );
         end
     endgenerate
 

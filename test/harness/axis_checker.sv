@@ -79,7 +79,7 @@ module axis_checker #(
     always_ff @(negedge rst_n) begin
         if (~rst_n) begin
             if (end_tick - start_tick != 0) begin
-                $display("Id: %d, Total Recv Count: %d, Average latency: %f, Throughput: ", TDEST, total_recv_packets, latency, real'(total_recv_packets) / (end_tick - start_tick));
+                $display("Id: %d, Total Recv Count: %d, Average latency: %f, Throughput: %f", TDEST, total_recv_packets, latency, real'(total_recv_packets) / (end_tick - start_tick));
                 $fflush;
             end else begin
                 $display("Id: %d, Total Recv Count: %d, Average latency: %f, Throughput: undef", TDEST, total_recv_packets, latency);

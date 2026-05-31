@@ -12,13 +12,15 @@ def parse_args():
     )
     
     # Topology and simulation parameters
-    parser.add_argument("--topology", type=str, default="router", help="NoC topology (router, ring, double_ring, mesh, torus, directional_torus, butterfly)")
+    parser.add_argument("--topology", type=str, default="router", help="NoC topology (router, ring, double_ring, mesh, torus, directional_torus, butterfly, fully_connected)")
     parser.add_argument("--num-inputs", type=int, default=4, help="Number of inputs (ports)")
     parser.add_argument("--num-outputs", type=int, default=4, help="Number of outputs (ports)")
     parser.add_argument("--num-rows", type=int, default=2, help="Number of rows (for mesh/torus/dtorus)")
     parser.add_argument("--num-cols", type=int, default=2, help="Number of columns (for mesh/torus/dtorus)")
     parser.add_argument("-k", type=int, default=2, help="K parameter (for butterfly)")
     parser.add_argument("-n", type=int, default=2, help="N parameter (for butterfly)")
+    parser.add_argument("--num-routers", type=int, default=4, help="Number of routers (for fully_connected)")
+    parser.add_argument("--concentration-factor", type=int, default=1, help="Concentration factor (for fully_connected)")
     parser.add_argument("--packet-count", "--packet-count-init", type=int, dest="packet_count_init", default=8192, help="Packet count for initial space exploration sweep.")
     parser.add_argument("--packet-count-final", type=int, default=65536, help="Packet count for final high-accuracy run of selected points. If equal to initial, final run is skipped.")
     
@@ -50,6 +52,8 @@ def compile_simulation(args, packet_count):
         f"NUM_COLS={args.num_cols}",
         f"K={args.k}",
         f"N={args.n}",
+        f"NUM_ROUTERS={args.num_routers}",
+        f"CONCENTRATION_FACTOR={args.concentration_factor}",
         f"PACKET_COUNT={packet_count}",
         f"SERIALIZATION_FACTOR={args.serialization_factor}",
         f"CLKCROSS_FACTOR={args.clkcross_factor}",
@@ -68,7 +72,8 @@ def compile_simulation(args, packet_count):
     print("Compilation successful.")
 
 def run_simulation(load_val):
-    cmd = ["./obj_dir/Vgeneric_harness_tb_sim", f"+LOAD={load_val}"]
+    load_val_int = int(round(load_val * 65535))
+    cmd = ["./obj_dir/Vgeneric_harness_tb_sim", f"+LOAD_INT={load_val_int}"]
     res = subprocess.run(cmd, capture_output=True, text=True)
     stdout = res.stdout
     
