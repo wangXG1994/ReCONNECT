@@ -8,15 +8,36 @@ on:
 
 jobs:
   regress:
-    name: Verilator Regression Suite
+    name: Regression / ${{ matrix.config }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - router_4x4
+          - router_8x8
+          - ring_4
+          - ring_8
+          - double_ring_4
+          - mesh_2x2
+          - mesh_4x4
+          - torus_2x2
+          - torus_4x4
+          - dtorus_2x2
+          - butterfly_k2_n2
+          - butterfly_k4_n2
+          - fat_tree_k2_n2
+          - fat_tree_k4_n2
+          - router_4x4_ser2
+          - router_4x4_clkcross2
+          - fully_connected_4x2
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.x'
 
@@ -59,4 +80,5 @@ jobs:
 
       - name: Run Regression Suite
         run: |
-          make -C test regress REGRESS_PACKET_COUNT=65536 THREADS=4
+          ARGS=$(make -C test --no-print-directory _regress_print_args_${{ matrix.config }})
+          make -C test verilator $ARGS PACKET_COUNT=65536 THREADS=4
