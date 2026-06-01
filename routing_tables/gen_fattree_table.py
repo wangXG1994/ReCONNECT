@@ -16,13 +16,23 @@ if __name__ == "__main__":
     if not os.path.exists(table_prefix):
         os.makedirs(table_prefix)
 
+    ROOT_NUM_ROUTERS = 1 if N == 1 else (K ** (N - 1)) // 2
+    ROOT_RADIX = K if N == 1 else 2 * K
+
     for level in range(N):
-        for router in range(K ** (N - 1)):
+        num_routers = ROOT_NUM_ROUTERS if level == N - 1 else K ** (N - 1)
+        for router in range(num_routers):
             table_file = open("%s/%0d_%0d.hex" % (table_prefix, level, router), "w")
             for dest_endpoint in range(K ** N):
                 if level == N - 1:
-                    # Root level: only down ports (0 to K-1)
-                    dest_port = (dest_endpoint // (K ** level)) % K
+                    if N == 1:
+                        dest_port = dest_endpoint % K
+                    else:
+                        # Root level: only down ports (0 to 2*K-1)
+                        target_val = (dest_endpoint // (K ** (N - 1))) % K
+                        # Distribute traffic using lower bits of destination
+                        b = (dest_endpoint // (K ** (N - 2))) % 2
+                        dest_port = 2 * target_val + b
                 else:
                     # Check if dest_endpoint is in the subtree of switch (level, router)
                     is_in_subtree = True

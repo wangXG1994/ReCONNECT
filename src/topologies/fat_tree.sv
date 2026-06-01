@@ -47,19 +47,14 @@ module fat_tree #(
         return result;
     endfunction
 
+    // Root level configuration parameters
+    localparam ROOT_NUM_ROUTERS = (N == 1) ? 1 : ((K ** (N - 1)) / 2);
+    localparam ROOT_RADIX = (N == 1) ? K : (2 * K);
+
     // Disable turns arrays for routers
-    bit DISABLE_TURNS_K[K][K];
     bit DISABLE_TURNS_2K[2 * K][2 * K];
+    bit DISABLE_TURNS_ROOT[ROOT_RADIX][ROOT_RADIX];
     always_comb begin
-        for (int src_port = 0; src_port < K; src_port = src_port + 1) begin
-            for (int dst_port = 0; dst_port < K; dst_port = dst_port + 1) begin
-                if (DISABLE_SELFLOOP && (src_port == dst_port)) begin
-                    DISABLE_TURNS_K[src_port][dst_port] = 1;
-                end else begin
-                    DISABLE_TURNS_K[src_port][dst_port] = 0;
-                end
-            end
-        end
         for (int src_port = 0; src_port < 2 * K; src_port = src_port + 1) begin
             for (int dst_port = 0; dst_port < 2 * K; dst_port = dst_port + 1) begin
                 if (DISABLE_SELFLOOP && (src_port == dst_port)) begin
@@ -68,6 +63,15 @@ module fat_tree #(
                     DISABLE_TURNS_2K[src_port][dst_port] = 1;
                 end else begin
                     DISABLE_TURNS_2K[src_port][dst_port] = 0;
+                end
+            end
+        end
+        for (int src_port = 0; src_port < ROOT_RADIX; src_port = src_port + 1) begin
+            for (int dst_port = 0; dst_port < ROOT_RADIX; dst_port = dst_port + 1) begin
+                if (DISABLE_SELFLOOP && (src_port == dst_port)) begin
+                    DISABLE_TURNS_ROOT[src_port][dst_port] = 1;
+                end else begin
+                    DISABLE_TURNS_ROOT[src_port][dst_port] = 0;
                 end
             end
         end
@@ -87,17 +91,17 @@ module fat_tree #(
     logic                          credit_router_out_int[N][K ** (N - 1)][2 * K];
 
     // Wires for root level switches (level == N-1)
-    logic  [FLIT_WIDTH - 1 : 0]       data_router_in_root[K ** (N - 1)][K];
-    logic  [DEST_WIDTH - 1 : 0]       dest_router_in_root[K ** (N - 1)][K];
-    logic                          is_tail_router_in_root[K ** (N - 1)][K];
-    logic                             send_router_in_root[K ** (N - 1)][K];
-    logic                           credit_router_in_root[K ** (N - 1)][K];
+    logic  [FLIT_WIDTH - 1 : 0]       data_router_in_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic  [DEST_WIDTH - 1 : 0]       dest_router_in_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                          is_tail_router_in_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                             send_router_in_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                           credit_router_in_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
 
-    logic  [FLIT_WIDTH - 1 : 0]      data_router_out_root[K ** (N - 1)][K];
-    logic  [DEST_WIDTH - 1 : 0]      dest_router_out_root[K ** (N - 1)][K];
-    logic                         is_tail_router_out_root[K ** (N - 1)][K];
-    logic                            send_router_out_root[K ** (N - 1)][K];
-    logic                          credit_router_out_root[K ** (N - 1)][K];
+    logic  [FLIT_WIDTH - 1 : 0]      data_router_out_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic  [DEST_WIDTH - 1 : 0]      dest_router_out_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                         is_tail_router_out_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                            send_router_out_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
+    logic                          credit_router_out_root[ROOT_NUM_ROUTERS][ROOT_RADIX];
 
     always_comb begin
         // Initialize all intermediate signals to 0 to prevent latches/X-propagation
@@ -112,8 +116,8 @@ module fat_tree #(
                 end
             end
         end
-        for (int router_idx = 0; router_idx < K ** (N - 1); router_idx = router_idx + 1) begin
-            for (int port_idx = 0; port_idx < K; port_idx = port_idx + 1) begin
+        for (int router_idx = 0; router_idx < ROOT_NUM_ROUTERS; router_idx = router_idx + 1) begin
+            for (int port_idx = 0; port_idx < ROOT_RADIX; port_idx = port_idx + 1) begin
                 data_router_in_root   [router_idx][port_idx] = '0;
                 dest_router_in_root   [router_idx][port_idx] = '0;
                 is_tail_router_in_root[router_idx][port_idx] = '0;
@@ -174,19 +178,24 @@ module fat_tree #(
                         target_switch_idx = switch_idx - (target_port_idx * pow_k(level_idx)) + (port_idx * pow_k(level_idx));
 
                         if (level_idx + 1 == N - 1) begin
+                            int root_router_idx;
+                            int root_port_idx;
+                            root_router_idx = (switch_idx * K + port_idx) % ROOT_NUM_ROUTERS;
+                            root_port_idx = (switch_idx * K + port_idx) / ROOT_NUM_ROUTERS;
+
                             // Upward flow
-                            data_router_in_root   [target_switch_idx][target_port_idx] = data_router_out_int   [level_idx][switch_idx][K + port_idx];
-                            dest_router_in_root   [target_switch_idx][target_port_idx] = dest_router_out_int   [level_idx][switch_idx][K + port_idx];
-                            is_tail_router_in_root[target_switch_idx][target_port_idx] = is_tail_router_out_int[level_idx][switch_idx][K + port_idx];
-                            send_router_in_root   [target_switch_idx][target_port_idx] = send_router_out_int   [level_idx][switch_idx][K + port_idx];
-                            credit_router_out_int [level_idx][switch_idx][K + port_idx] = credit_router_in_root[target_switch_idx][target_port_idx];
+                            data_router_in_root   [root_router_idx][root_port_idx] = data_router_out_int   [level_idx][switch_idx][K + port_idx];
+                            dest_router_in_root   [root_router_idx][root_port_idx] = dest_router_out_int   [level_idx][switch_idx][K + port_idx];
+                            is_tail_router_in_root[root_router_idx][root_port_idx] = is_tail_router_out_int[level_idx][switch_idx][K + port_idx];
+                            send_router_in_root   [root_router_idx][root_port_idx] = send_router_out_int   [level_idx][switch_idx][K + port_idx];
+                            credit_router_out_int [level_idx][switch_idx][K + port_idx] = credit_router_in_root[root_router_idx][root_port_idx];
 
                             // Downward flow
-                            data_router_in_int    [level_idx][switch_idx][K + port_idx] = data_router_out_root  [target_switch_idx][target_port_idx];
-                            dest_router_in_int    [level_idx][switch_idx][K + port_idx] = dest_router_out_root  [target_switch_idx][target_port_idx];
-                            is_tail_router_in_int [level_idx][switch_idx][K + port_idx] = is_tail_router_out_root[target_switch_idx][target_port_idx];
-                            send_router_in_int    [level_idx][switch_idx][K + port_idx] = send_router_out_root  [target_switch_idx][target_port_idx];
-                            credit_router_out_root[target_switch_idx][target_port_idx] = credit_router_in_int   [level_idx][switch_idx][K + port_idx];
+                            data_router_in_int    [level_idx][switch_idx][K + port_idx] = data_router_out_root  [root_router_idx][root_port_idx];
+                            dest_router_in_int    [level_idx][switch_idx][K + port_idx] = dest_router_out_root  [root_router_idx][root_port_idx];
+                            is_tail_router_in_int [level_idx][switch_idx][K + port_idx] = is_tail_router_out_root[root_router_idx][root_port_idx];
+                            send_router_in_int    [level_idx][switch_idx][K + port_idx] = send_router_out_root  [root_router_idx][root_port_idx];
+                            credit_router_out_root[root_router_idx][root_port_idx] = credit_router_in_int   [level_idx][switch_idx][K + port_idx];
                         end else begin
                             // Upward flow
                             data_router_in_int   [level_idx + 1][target_switch_idx][target_port_idx] = data_router_out_int   [level_idx][switch_idx][K + port_idx];
@@ -211,41 +220,11 @@ module fat_tree #(
 
     generate begin: gen_fattree_routers
         genvar level_gen_idx, router_gen_idx;
-        for (level_gen_idx = 0; level_gen_idx < N; level_gen_idx = level_gen_idx + 1) begin: for_levels
-            for (router_gen_idx = 0; router_gen_idx < K ** (N - 1); router_gen_idx = router_gen_idx + 1) begin: for_routers
-                localparam string routing_table = $sformatf("%s/%0d_%0d.hex", ROUTING_TABLE_PREFIX, level_gen_idx, router_gen_idx);
-                if (level_gen_idx == N - 1) begin: g_root
-                    router #(
-                        .NOC_NUM_ENDPOINTS      (K ** N),
-                        .ROUTING_TABLE_HEX      (routing_table),
-                        .NUM_INPUTS             (K),
-                        .NUM_OUTPUTS            (K),
-                        .DEST_WIDTH             (DEST_WIDTH),
-                        .FLIT_WIDTH             (FLIT_WIDTH),
-                        .FLIT_BUFFER_DEPTH      (FLIT_BUFFER_DEPTH),
-                        .PIPELINE_ROUTE_COMPUTE (ROUTER_PIPELINE_ROUTE_COMPUTE),
-                        .PIPELINE_ARBITER       (ROUTER_PIPELINE_ARBITER),
-                        .PIPELINE_OUTPUT        (ROUTER_PIPELINE_OUTPUT),
-                        .FORCE_MLAB             (ROUTER_FORCE_MLAB)
-                    ) router_inst (
-                        .clk            (clk),
-                        .rst_n          (rst_n),
 
-                        .data_in        (data_router_in_root[router_gen_idx]),
-                        .dest_in        (dest_router_in_root[router_gen_idx]),
-                        .is_tail_in     (is_tail_router_in_root[router_gen_idx]),
-                        .send_in        (send_router_in_root[router_gen_idx]),
-                        .credit_out     (credit_router_in_root[router_gen_idx]),
-
-                        .data_out       (data_router_out_root[router_gen_idx]),
-                        .dest_out       (dest_router_out_root[router_gen_idx]),
-                        .is_tail_out    (is_tail_router_out_root[router_gen_idx]),
-                        .send_out       (send_router_out_root[router_gen_idx]),
-                        .credit_in      (credit_router_out_root[router_gen_idx]),
-
-                        .DISABLE_TURNS  (DISABLE_TURNS_K)
-                    );
-                end else begin: g_int
+        if (N > 1) begin: g_intermediate_levels
+            for (level_gen_idx = 0; level_gen_idx < N - 1; level_gen_idx = level_gen_idx + 1) begin: for_levels
+                for (router_gen_idx = 0; router_gen_idx < K ** (N - 1); router_gen_idx = router_gen_idx + 1) begin: for_routers
+                    localparam string routing_table = $sformatf("%s/%0d_%0d.hex", ROUTING_TABLE_PREFIX, level_gen_idx, router_gen_idx);
                     router #(
                         .NOC_NUM_ENDPOINTS      (K ** N),
                         .ROUTING_TABLE_HEX      (routing_table),
@@ -278,6 +257,40 @@ module fat_tree #(
                     );
                 end
             end
+        end
+
+        for (router_gen_idx = 0; router_gen_idx < ROOT_NUM_ROUTERS; router_gen_idx = router_gen_idx + 1) begin: for_root_routers
+            localparam string routing_table = $sformatf("%s/%0d_%0d.hex", ROUTING_TABLE_PREFIX, N - 1, router_gen_idx);
+            router #(
+                .NOC_NUM_ENDPOINTS      (K ** N),
+                .ROUTING_TABLE_HEX      (routing_table),
+                .NUM_INPUTS             (ROOT_RADIX),
+                .NUM_OUTPUTS            (ROOT_RADIX),
+                .DEST_WIDTH             (DEST_WIDTH),
+                .FLIT_WIDTH             (FLIT_WIDTH),
+                .FLIT_BUFFER_DEPTH      (FLIT_BUFFER_DEPTH),
+                .PIPELINE_ROUTE_COMPUTE (ROUTER_PIPELINE_ROUTE_COMPUTE),
+                .PIPELINE_ARBITER       (ROUTER_PIPELINE_ARBITER),
+                .PIPELINE_OUTPUT        (ROUTER_PIPELINE_OUTPUT),
+                .FORCE_MLAB             (ROUTER_FORCE_MLAB)
+            ) router_inst (
+                .clk            (clk),
+                .rst_n          (rst_n),
+
+                .data_in        (data_router_in_root[router_gen_idx]),
+                .dest_in        (dest_router_in_root[router_gen_idx]),
+                .is_tail_in     (is_tail_router_in_root[router_gen_idx]),
+                .send_in        (send_router_in_root[router_gen_idx]),
+                .credit_out     (credit_router_in_root[router_gen_idx]),
+
+                .data_out       (data_router_out_root[router_gen_idx]),
+                .dest_out       (dest_router_out_root[router_gen_idx]),
+                .is_tail_out    (is_tail_router_out_root[router_gen_idx]),
+                .send_out       (send_router_out_root[router_gen_idx]),
+                .credit_in      (credit_router_out_root[router_gen_idx]),
+
+                .DISABLE_TURNS  (DISABLE_TURNS_ROOT)
+            );
         end
     end
     endgenerate
