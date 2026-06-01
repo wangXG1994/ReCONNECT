@@ -65,12 +65,12 @@ module axis_topology_wrapper #(
             if (NUM_INPUTS != NUM_OUTPUTS) begin
                 $fatal(1, "Error: Ring/Double Ring topologies require NUM_INPUTS (%0d) == NUM_OUTPUTS (%0d)", NUM_INPUTS, NUM_OUTPUTS);
             end
-        end else if (TOPOLOGY == "butterfly") begin
+        end else if (TOPOLOGY == "butterfly" || TOPOLOGY == "fat_tree") begin
             if (NUM_INPUTS != K ** N) begin
-                $fatal(1, "Error: Butterfly topology requires NUM_INPUTS (%0d) == K ** N (%0d)", NUM_INPUTS, K ** N);
+                $fatal(1, "Error: %s topology requires NUM_INPUTS (%0d) == K ** N (%0d)", TOPOLOGY, NUM_INPUTS, K ** N);
             end
             if (NUM_OUTPUTS != K ** N) begin
-                $fatal(1, "Error: Butterfly topology requires NUM_OUTPUTS (%0d) == K ** N (%0d)", NUM_OUTPUTS, K ** N);
+                $fatal(1, "Error: %s topology requires NUM_OUTPUTS (%0d) == K ** N (%0d)", TOPOLOGY, NUM_OUTPUTS, K ** N);
             end
         end else if (TOPOLOGY == "mesh" || TOPOLOGY == "torus" || TOPOLOGY == "directional_torus") begin
             if (NUM_INPUTS != NUM_ROWS * NUM_COLS) begin
@@ -102,10 +102,10 @@ module axis_topology_wrapper #(
         end else if (TOPOLOGY == "double_ring") begin
             $display("  NUM_ROUTERS          = %0d", NUM_INPUTS);
             $display("  ROUTING_TABLE_PREFIX = %s", ROUTING_TABLE_PREFIX);
-        end else if (TOPOLOGY == "butterfly") begin
+        end else if (TOPOLOGY == "butterfly" || TOPOLOGY == "fat_tree") begin
             $display("  K                    = %0d", K);
             $display("  N                    = %0d", N);
-            $display("  BUTTERFLY_PORTS      = %0d", K ** N);
+            $display("  PORTS                = %0d", K ** N);
             $display("  ROUTING_TABLE_PREFIX = %s", ROUTING_TABLE_PREFIX);
         end else if (TOPOLOGY == "mesh") begin
             $display("  NUM_ROWS             = %0d", NUM_ROWS);
@@ -131,6 +131,7 @@ module axis_topology_wrapper #(
             $display("  NUM_ROUTERS          = %0d", NUM_ROUTERS);
             $display("  CONCENTRATION_FACTOR = %0d", CONCENTRATION_FACTOR);
             $display("  PIPELINE_LINKS       = %0d", PIPELINE_LINKS);
+            $display("  OPTIMIZE_FOR_ROUTING = %s", OPTIMIZE_FOR_ROUTING);
             $display("  ROUTING_TABLE_PREFIX = %s", ROUTING_TABLE_PREFIX);
         end
         $display("  FLIT_BUFFER_DEPTH    = %0d", FLIT_BUFFER_DEPTH);
@@ -443,6 +444,93 @@ module axis_topology_wrapper #(
                 .axis_out_tdest(bf_out_tdest)
             );
         end
+        else if (TOPOLOGY == "fat_tree") begin: g_fat_tree
+            localparam FATTREE_PORTS = K ** N;
+
+            logic                            ft_in_tvalid   [FATTREE_PORTS];
+            logic                            ft_in_tready   [FATTREE_PORTS];
+            logic [TDATA_WIDTH - 1 : 0]      ft_in_tdata    [FATTREE_PORTS];
+            logic                            ft_in_tlast    [FATTREE_PORTS];
+            logic [TID_WIDTH - 1 : 0]        ft_in_tid      [FATTREE_PORTS];
+            logic [TDEST_WIDTH - 1 : 0]      ft_in_tdest    [FATTREE_PORTS];
+
+            logic                            ft_out_tvalid  [FATTREE_PORTS];
+            logic                            ft_out_tready  [FATTREE_PORTS];
+            logic [TDATA_WIDTH - 1 : 0]      ft_out_tdata   [FATTREE_PORTS];
+            logic                            ft_out_tlast   [FATTREE_PORTS];
+            logic [TID_WIDTH - 1 : 0]        ft_out_tid     [FATTREE_PORTS];
+            logic [TDEST_WIDTH - 1 : 0]      ft_out_tdest   [FATTREE_PORTS];
+
+            genvar i;
+            for (i = 0; i < FATTREE_PORTS; i = i + 1) begin: map_ft
+                if (i < NUM_INPUTS) begin
+                    assign ft_in_tvalid[i]   = axis_in_tvalid[i];
+                    assign axis_in_tready[i] = ft_in_tready[i];
+                    assign ft_in_tdata[i]    = axis_in_tdata[i];
+                    assign ft_in_tlast[i]    = axis_in_tlast[i];
+                    assign ft_in_tid[i]      = axis_in_tid[i];
+                    assign ft_in_tdest[i]    = axis_in_tdest[i];
+                end else begin
+                    assign ft_in_tvalid[i] = 1'b0;
+                    assign ft_in_tdata[i]  = '0;
+                    assign ft_in_tlast[i]  = 1'b0;
+                    assign ft_in_tid[i]    = '0;
+                    assign ft_in_tdest[i]  = '0;
+                end
+
+                if (i < NUM_OUTPUTS) begin
+                    assign axis_out_tvalid[i] = ft_out_tvalid[i];
+                    assign ft_out_tready[i]   = axis_out_tready[i];
+                    assign axis_out_tdata[i]  = ft_out_tdata[i];
+                    assign axis_out_tlast[i]  = ft_out_tlast[i];
+                    assign axis_out_tid[i]    = ft_out_tid[i];
+                    assign axis_out_tdest[i]  = ft_out_tdest[i];
+                end else begin
+                    assign ft_out_tready[i]   = 1'b1;
+                end
+            end
+
+            axis_fat_tree #(
+                .RESET_SYNC_EXTEND_CYCLES(RESET_SYNC_EXTEND_CYCLES),
+                .RESET_NUM_OUTPUT_REGISTERS(RESET_NUM_OUTPUT_REGISTERS),
+                .K(K),
+                .N(N),
+                .TID_WIDTH(TID_WIDTH),
+                .TDEST_WIDTH(TDEST_WIDTH),
+                .TDATA_WIDTH(TDATA_WIDTH),
+                .SERIALIZATION_FACTOR(SERIALIZATION_FACTOR),
+                .CLKCROSS_FACTOR(CLKCROSS_FACTOR),
+                .SINGLE_CLOCK(SINGLE_CLOCK),
+                .SERDES_IN_BUFFER_DEPTH(SERDES_IN_BUFFER_DEPTH),
+                .SERDES_OUT_BUFFER_DEPTH(SERDES_OUT_BUFFER_DEPTH),
+                .SERDES_EXTRA_SYNC_STAGES(SERDES_EXTRA_SYNC_STAGES),
+                .SERDES_FORCE_MLAB(SERDES_FORCE_MLAB),
+                .FLIT_BUFFER_DEPTH(FLIT_BUFFER_DEPTH),
+                .ROUTING_TABLE_PREFIX(ROUTING_TABLE_PREFIX),
+                .DISABLE_SELFLOOP(DISABLE_SELFLOOP),
+                .OPTIMIZE_FOR_ROUTING(OPTIMIZE_FOR_ROUTING),
+                .ROUTER_PIPELINE_ROUTE_COMPUTE(ROUTER_PIPELINE_ROUTE_COMPUTE),
+                .ROUTER_PIPELINE_ARBITER(ROUTER_PIPELINE_ARBITER),
+                .ROUTER_PIPELINE_OUTPUT(ROUTER_PIPELINE_OUTPUT),
+                .ROUTER_FORCE_MLAB(ROUTER_FORCE_MLAB)
+            ) fat_tree_inst (
+                .clk_noc,
+                .clk_usr,
+                .rst_n,
+                .axis_in_tvalid(ft_in_tvalid),
+                .axis_in_tready(ft_in_tready),
+                .axis_in_tdata(ft_in_tdata),
+                .axis_in_tlast(ft_in_tlast),
+                .axis_in_tid(ft_in_tid),
+                .axis_in_tdest(ft_in_tdest),
+                .axis_out_tvalid(ft_out_tvalid),
+                .axis_out_tready(ft_out_tready),
+                .axis_out_tdata(ft_out_tdata),
+                .axis_out_tlast(ft_out_tlast),
+                .axis_out_tid(ft_out_tid),
+                .axis_out_tdest(ft_out_tdest)
+            );
+        end
         else if (TOPOLOGY == "mesh" || TOPOLOGY == "torus" || TOPOLOGY == "directional_torus") begin: g_2d
             logic                            mesh_in_tvalid   [NUM_ROWS][NUM_COLS];
             logic                            mesh_in_tready   [NUM_ROWS][NUM_COLS];
@@ -673,6 +761,7 @@ module axis_topology_wrapper #(
                 .FLIT_BUFFER_DEPTH(FLIT_BUFFER_DEPTH),
                 .ROUTING_TABLE_PREFIX(ROUTING_TABLE_PREFIX),
                 .DISABLE_SELFLOOP(DISABLE_SELFLOOP),
+                .OPTIMIZE_FOR_ROUTING(OPTIMIZE_FOR_ROUTING),
                 .ROUTER_PIPELINE_ROUTE_COMPUTE(ROUTER_PIPELINE_ROUTE_COMPUTE),
                 .ROUTER_PIPELINE_ARBITER(ROUTER_PIPELINE_ARBITER),
                 .ROUTER_PIPELINE_OUTPUT(ROUTER_PIPELINE_OUTPUT),

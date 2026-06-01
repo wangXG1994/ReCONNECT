@@ -12,13 +12,13 @@ def parse_args():
     )
     
     # Topology and simulation parameters
-    parser.add_argument("--topology", type=str, default="router", help="NoC topology (router, ring, double_ring, mesh, torus, directional_torus, butterfly, fully_connected)")
+    parser.add_argument("--topology", type=str, default="router", help="NoC topology (router, ring, double_ring, mesh, torus, directional_torus, butterfly, fat_tree, fully_connected)")
     parser.add_argument("--num-inputs", type=int, default=4, help="Number of inputs (ports)")
     parser.add_argument("--num-outputs", type=int, default=4, help="Number of outputs (ports)")
     parser.add_argument("--num-rows", type=int, default=2, help="Number of rows (for mesh/torus/dtorus)")
     parser.add_argument("--num-cols", type=int, default=2, help="Number of columns (for mesh/torus/dtorus)")
-    parser.add_argument("-k", type=int, default=2, help="K parameter (for butterfly)")
-    parser.add_argument("-n", type=int, default=2, help="N parameter (for butterfly)")
+    parser.add_argument("-k", type=int, default=2, help="K parameter (for butterfly/fat_tree)")
+    parser.add_argument("-n", type=int, default=2, help="N parameter (for butterfly/fat_tree)")
     parser.add_argument("--num-routers", type=int, default=4, help="Number of routers (for fully_connected)")
     parser.add_argument("--concentration-factor", type=int, default=1, help="Concentration factor (for fully_connected)")
     parser.add_argument("--packet-count", "--packet-count-init", type=int, dest="packet_count_init", default=8192, help="Packet count for initial space exploration sweep.")
