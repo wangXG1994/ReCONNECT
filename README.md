@@ -5,9 +5,9 @@
 [![Language](https://img.shields.io/badge/Language-SystemVerilog-blue.svg)](https://en.wikipedia.org/wiki/SystemVerilog)
 [![Simulators](https://img.shields.io/badge/Simulators-Verilator%20%7C%20ModelSim-purple.svg)](#)
 
-Author: Shashank Obla (https://www.andrew.cmu.edu/user/sobla)
+Author: Shashank Obla
 
-ReCONNECT is a highly-parametrizable, high-performance soft network-on-chip designed to be customizable to the needs of the application while being resource-minimal and tuned for modern FPGA architectures. Written directly in SystemVerilog (RTL), the NoC is specially optimized for high-frequency operations on modern FPGA architectures and operates at frequencies exceeding 500 MHz. Find more about it here: [https://www.andrew.cmu.edu/user/sobla/projects/noc/](https://www.andrew.cmu.edu/user/sobla/projects/noc/)
+ReCONNECT is a highly-parametrizable, high-performance soft network-on-chip designed to be customizable to the needs of the application while being resource-minimal and tuned for modern FPGA architectures. Written directly in SystemVerilog (RTL), the NoC is specially optimized for high-frequency operations on modern FPGA architectures and operates at frequencies exceeding 500 MHz. Find more about it here: [https://shashankov.github.io/projects/noc/](https://shashankov.github.io/projects/noc/)
 
 
 ## Getting Started with Simulation
