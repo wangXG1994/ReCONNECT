@@ -161,7 +161,7 @@ module  fifo_wrapper #(
         end
     end
 
-    logic has_been_reset = 1'b0;
+    logic has_been_reset;
 
     always_ff @(posedge clock) begin
         if (sclr == 1'b1) begin

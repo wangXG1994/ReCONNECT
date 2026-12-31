@@ -1,0 +1,9 @@
+build/
+*.log
+*.fsdb
+*.fsdb.cmd
+*.vpd
+simv
+simv.daidir/
+csrc/
+ucli.key
